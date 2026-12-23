@@ -6,17 +6,17 @@ Dependencies
 
 To be able to compile from source, you'll need the following dependencies:
 
-* [nodejs](https://nodejs.org) version 16 at most
-* [pnpm](https://pnpm.io/)
-* [go](https://go.dev/) version 1.16 at least
+* [go](https://go.dev/) version 1.23.3 at least
 * make
+
+The web page (`ui/web`) is plain files with nothing to build: no Node, npm or pnpm.
 
 Build
 -----
 
 ```sh
-git clone https://github.com/ddvk/rmfakecloud
-cd rmfakecloud
+git clone https://github.com/howlett/rmfog
+cd rmfog
 make all
 ```
 

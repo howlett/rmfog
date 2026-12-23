@@ -74,6 +74,31 @@ Books, in the web page.  "Convert to text" waits while a page is being read.
 (`ollama list`).  Nothing is lost: those documents are read once it answers.  More is in
 [MAINTAINING.md](MAINTAINING.md), "When something goes wrong".
 
+## The web page, and no npm
+
+ddvk's web page is a React app, and building it pulled 351 npm packages into every build.
+Each of those is code from someone else that runs on the build machine or in your browser.
+rmfog replaces the page with `ui/web`: plain HTML, CSS and JavaScript files, with no
+framework, no packages and no build step.  The server carries the files as they are, and
+neither Node, npm nor pnpm is used anywhere.
+
+| Where | What |
+|---|---|
+| Left | Folders, with Recent; each folder has a switch for reading and indexing its documents |
+| Middle | The open folder's documents, under a search box: names as you type and, from three letters on, the text of every document read, handwriting included |
+| Right | The document, in the browser's own PDF viewer; a search match opens at its page |
+
+It also does uploads, "+ Link", new folders, deletes, downloads (PDF and `.rmdoc`), pairing
+codes, passwords, users and templates for the admin, integrations and screen share.  It is
+light or dark with the system, and shows one pane at a time on a phone.
+
+To change it, edit the files in `ui/web` and rebuild the server; `sh tests/web/run.sh` tests
+it in a headless Firefox.
+
+The rest of a build is kept as small: Go modules are in `vendor/`, the Python services use
+the standard library, and the one package from PyPI (Pillow, in `hwr`) is pinned by version
+and hash.  The images still need their base images and Debian's packages.
+
 ## Licence and credits
 
 rmfog is a modified version of ddvk's
@@ -152,7 +177,7 @@ See the [documentation](https://ddvk.github.io/rmfakecloud/remarkable/setup/) fo
 
 ## Development
 
-run `./dev.sh` which should start the UI and backend
+run `./dev.sh`, which starts the server with the web page in it, and again after each change
 
 ### Caveats/ WARNING
 
