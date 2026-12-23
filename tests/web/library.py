@@ -66,11 +66,30 @@ b.wait_for("[...document.querySelectorAll('.list .item .name')].some((e) => e.te
 ok &= check('list shows the folder and the PDF', {'Lib Work', 'Lib Shopping'} <= set(names()), names())
 
 go(b, '/documents/' + folder)
-b.wait_for("document.querySelector('.list-title h2').textContent === 'Lib Work'")
+b.wait_for("document.querySelector('.list-title h2')?.textContent === 'Lib Work'")
 ok &= check('folder lists its document', names() == ['Lib Meeting'], names())
 ok &= check('sidebar marks the folder', b.js("document.querySelector('.sidebar .side-item.active .name')?.textContent") == 'Lib Work')
 
 if DOCS_URL:
+    # nothing in the folder's header lies on top of anything else, nor sticks out of it, and
+    # the name has room (the switch was under "+ Folder")
+    header = """(() => {
+      const head = document.querySelector('.list-title'), all = head.getBoundingClientRect();
+      const parts = [...head.querySelectorAll('h2, .index-switch, .btn')].map((e) => [e.textContent, e.getBoundingClientRect()]);
+      const bad = parts.filter(([, r]) => r.left < all.left - 1 || r.right > all.right + 1).map(([t]) => t + ' sticks out');
+      parts.forEach(([t, a], i) => parts.slice(i + 1).forEach(([u, b]) => {
+        if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) bad.push(t + ' on ' + u);
+      }));
+      if (parts[0][1].width < 150) bad.push('the name has ' + parts[0][1].width + ' px');
+      return { parts: parts.length, bad };
+    })()"""
+    for width in (1280, 390):
+        b.size(width, 860)
+        time.sleep(0.3)
+        got = val(b, header)
+        ok &= check('folder header, %d wide: nothing overlaps' % width, got['parts'] == 6 and not got['bad'], got)
+    b.size(1280, 860)
+
     # the folder switches: all on to start; a folder flips its subfolders with it, and a
     # subfolder can be flipped back by itself
     sub = json.loads(api('POST', '/folders', json.dumps({'name': 'Lib Sub', 'parentId': folder}).encode()))['ID']
@@ -122,7 +141,7 @@ if DOCS_URL:
 b.js("(() => { const i = document.querySelector('.list input[type=search]'); i.value = ''; i.dispatchEvent(new Event('input')); return true; })()")
 
 go(b, '/documents')
-b.wait_for("document.querySelector('.list-title h2').textContent === 'My Files'")
+b.wait_for("document.querySelector('.list-title h2')?.textContent === 'My Files'")
 b.js("(() => { window.prompt = () => 'Lib New'; [...document.querySelectorAll('.list-title button')].find((x) => x.textContent.includes('Folder')).click(); return true; })()")
 b.wait_for("[...document.querySelectorAll('.list .item .name')].some((e) => e.textContent === 'Lib New')")
 ok &= check('new folder', 'Lib New' in names())
@@ -133,13 +152,13 @@ if DATA:
     meta = [json.loads(m) for m in meta if m.startswith(b'{') and b'"Lib New"' in m]
     ok &= check('new folder at the top level', [m.get('parent') for m in meta] == [''], [m.get('parent') for m in meta])
 b.js("(() => { window.confirm = () => true; [...document.querySelectorAll('.list .item')].find((a) => a.textContent.includes('Lib New')).click(); return true; })()")
-b.wait_for("document.querySelector('.list-title h2').textContent === 'Lib New'")
+b.wait_for("document.querySelector('.list-title h2')?.textContent === 'Lib New'")
 b.js("(() => { document.querySelector('.list-title .menu button').click(); [...document.querySelectorAll('.list-title .menu-items button')].find((x) => x.textContent.includes('Delete this folder')).click(); return true; })()")
-b.wait_for("document.querySelector('.list-title h2').textContent === 'My Files' && ![...document.querySelectorAll('.list .item .name')].some((e) => e.textContent === 'Lib New')")
+b.wait_for("document.querySelector('.list-title h2')?.textContent === 'My Files' && ![...document.querySelectorAll('.list .item .name')].some((e) => e.textContent === 'Lib New')")
 ok &= check('folder deleted', 'Lib New' not in names())
 
 go(b, '/recent')
-b.wait_for("document.querySelector('.list-title h2').textContent === 'Recent'")
+b.wait_for("document.querySelector('.list-title h2')?.textContent === 'Recent'")
 ok &= check('Recent lists both documents', {'Lib Meeting', 'Lib Shopping'} <= set(names()), names())
 
 where = lambda name: b.js("[...document.querySelectorAll('.list .item')].find((e) => e.querySelector('.name').textContent === %s)?.querySelector('.meta').textContent" % json.dumps(name))

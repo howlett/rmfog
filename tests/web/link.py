@@ -49,7 +49,7 @@ folder = json.loads(api('POST', '/folders', json.dumps({'name': 'Link Work', 'pa
 ok = True
 b = browser()
 b.go(BASE + '/documents/' + folder)
-b.wait_for("document.querySelector('.list-title h2').textContent === 'Link Work'")
+b.wait_for("document.querySelector('.list-title h2')?.textContent === 'Link Work'")
 b.js("(() => { window.prompt = () => %s; [...document.querySelectorAll('.list-title button')].find((x) => x.textContent === '+ Link').click(); return true; })()"
      % json.dumps(SITE + '/pages/page.html'))
 b.wait_for("[...document.querySelectorAll('.list .item .name')].some((e) => e.textContent === 'Fog on the marsh')", 90)

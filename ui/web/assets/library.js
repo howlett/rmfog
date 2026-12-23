@@ -384,18 +384,20 @@ function renderTitle(box) {
   }
   const node = state.folder === RECENT ? { name: 'Recent' } : (state.byId.get(state.folder) || state.root);
   const real = state.folder !== RECENT && state.folder !== 'trash';
-  // the name, and under it the folder's switch, so the switch never squeezes the name
-  show(box, el('div', { class: 'title-text' }, el('h2', { title: node.name }, node.name),
-    real && state.indexing && el('label', { class: 'index-switch' }, indexSwitch(state.folder), 'Indexed')),
-    real && el('button', { class: 'btn', type: 'button', onclick: newFolder }, '+ Folder'),
-    state.folder !== 'trash' && el('button', { class: 'btn', type: 'button', onclick: () => listParts().picker.click() }, 'Upload'),
-    state.folder !== 'trash' && el('button', { class: 'btn', type: 'button', title: 'Add a web page or a PDF by its address', onclick: addLink }, '+ Link'),
+  // the name, the folder's switch and the menu; the buttons that add things on a row below,
+  // as all of them side by side leave no room for the name
+  show(box, el('h2', { title: node.name }, node.name),
+    real && state.indexing && el('label', { class: 'index-switch' }, indexSwitch(state.folder), 'Indexed'),
     menu([
       state.folder !== RECENT && { label: 'Sort by date', action: () => setSort('date') },
       state.folder !== RECENT && { label: 'Sort by name', action: () => setSort('name') },
       { label: 'Select…', action: () => { state.selecting = true; renderList(); } },
       real && state.folder !== 'root' && { label: 'Delete this folder', danger: true, action: () => remove([state.folder]) },
-    ]));
+    ]),
+    state.folder !== 'trash' && el('div', { class: 'list-add' },
+      real && el('button', { class: 'btn', type: 'button', onclick: newFolder }, '+ Folder'),
+      el('button', { class: 'btn', type: 'button', onclick: () => listParts().picker.click() }, 'Upload'),
+      el('button', { class: 'btn', type: 'button', title: 'Add a web page or a PDF by its address', onclick: addLink }, '+ Link')));
 }
 
 async function setIndexed(id, on) {
