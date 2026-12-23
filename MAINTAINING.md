@@ -81,7 +81,7 @@ the fetch service (`internal/fetch`, `addLink` in `internal/ui/handlers.go`); dd
   tablet has changed the document.  The request sets the folder with the name, so the page
   fetches the list again before it sends it.  Only the name, folder and version change in
   the stored metadata (`MetadataReader`): the tablet's other fields stay, the ones the
-  server does not know (`MetadataFile`) included.  Not yet tried against a real tablet
+  server does not know (`MetadataFile`) included.  Tried with a real tablet, and works
   (2026-12-23).
 
 Settings: the server takes `RM_DOCS_URL` (the document service), `RM_FETCH_URL` (the fetch
