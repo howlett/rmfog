@@ -28,3 +28,6 @@ site/
 # Python caches, written when a service or a test runs
 __pycache__/
 *.pyc
+
+# docker-compose.yml's settings, with the server's secret
+.env

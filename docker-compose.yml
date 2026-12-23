@@ -1,0 +1,84 @@
+# rmfog and the services beside it, built from this tree.  README.md, "Setting it up",
+# says what goes in .env and what Ollama needs.
+name: rmfog
+
+services:
+  server:
+    # sync, storage and the web page
+    build: .
+    image: rmfog-server
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./data:/data                            # the tablet's documents and the users
+    environment:
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?set it in .env}
+      STORAGE_URL: ${STORAGE_URL:?set it in .env}
+      RM_HTTPS_COOKIE: ${RM_HTTPS_COOKIE:-true} # false only to try it over plain http
+      # "Convert to text" goes to hwr, not to MyScript.  The server passes it on only when
+      # a key and an hmac are set; hwr ignores both, so any word will do.
+      RMAPI_HWR_HOST: http://hwr:8100
+      RMAPI_HWR_APPLICATIONKEY: local
+      RMAPI_HWR_HMAC: local
+      RM_DOCS_URL: http://docs:8200             # PDFs, reading handwriting, search
+      RM_FETCH_URL: http://fetch:8300           # "+ Link" in the web page
+    networks:
+      - default
+      - fetch
+    depends_on:
+      - docs
+      - hwr
+      - fetch
+
+  docs:
+    # renders documents, reads their handwriting, keeps the search index
+    build:
+      context: .
+      dockerfile: services/docs/Dockerfile
+    image: rmfog-docs
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"     # this machine, where Ollama listens
+    environment:
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3-vl:8b-instruct}
+    volumes:
+      - docs-cache:/cache                       # searchable copies, pages read, the index
+    mem_limit: 8g                               # rendering's own limit is 4 GB a document
+
+  hwr:
+    # the tablet's "Convert to text"
+    build: services/hwr
+    image: rmfog-hwr
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3-vl:8b-instruct}
+
+  fetch:
+    # a web page or a PDF by its address.  It loads whatever a user points it at, so it is
+    # on a network of its own with the server, and refuses addresses that are not public.
+    build: services/fetch
+    image: rmfog-fetch
+    restart: unless-stopped
+    networks:
+      - fetch
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp                                    # each page's Firefox profile
+    shm_size: 1g
+    mem_limit: 3g
+    pids_limit: 512
+
+networks:
+  fetch:
+
+volumes:
+  docs-cache:

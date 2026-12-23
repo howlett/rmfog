@@ -11,6 +11,69 @@ It needs one thing from outside: Ollama with a vision model (tested with
 `qwen3-vl:8b-instruct`), to read handwriting.  Without it, everything but reading
 handwriting still works.
 
+## Setting it up
+
+You need a machine with Docker, Ollama on it or on another machine, and an https address the
+tablet can reach (a reverse proxy in front of port 3000:
+[nginx](docs/install/reverse-proxy/nginx.md), [apache](docs/install/reverse-proxy/apache.md)).
+
+    git clone https://github.com/howlett/rmfog.git && cd rmfog
+    ollama pull qwen3-vl:8b-instruct                  # the model that reads the handwriting
+    echo "JWT_SECRET_KEY=$(openssl rand -hex 32)" > .env      # signs the tablet's login; keep it
+    echo "STORAGE_URL=https://cloud.example.com" >> .env      # your address, without a port
+    docker compose up -d --build
+
+Open that address and log in at once: the first login makes the admin account, with the name and password
+you give it.  Then point the tablet at the address: [docs/remarkable/setup.md](docs/remarkable/setup.md).
+A firmware update on the tablet undoes that last step; do it again.
+
+[docker-compose.yml](docker-compose.yml) runs four containers: the server, `docs`, `hwr`
+and `fetch`.
+
+### Handwriting
+
+Two parts read handwriting.  Both ask the same model in Ollama, so nothing leaves your
+machines and no MyScript account is needed.
+
+| Part | What it does | When |
+|---|---|---|
+| `docs` | Reads each page and makes it searchable in the web page | By itself: every 5 minutes it takes new and changed documents, one at a time, newest first |
+| `hwr` | Answers the tablet's "Convert to text" | When you ask on the tablet |
+
+**Ollama has to listen where the containers can reach it.**  By default it answers only on
+127.0.0.1, which a container cannot reach.  Where systemd runs it:
+
+    sudo systemctl edit ollama        # add the two lines below, then: sudo systemctl restart ollama
+
+    [Service]
+    Environment="OLLAMA_HOST=0.0.0.0"
+
+Ollama has no password: keep port 11434 off the internet with your firewall.  For Ollama on
+another machine, or another vision model, add these to `.env`:
+
+    OLLAMA_URL=http://192.0.2.10:11434
+    OLLAMA_MODEL=qwen3-vl:8b-instruct
+
+**These three must all be set on the server for "Convert to text"** (the compose file does):
+
+| Setting | Value | Why |
+|---|---|---|
+| `RMAPI_HWR_HOST` | `http://hwr:8100` | Sends the strokes to `hwr` and not to MyScript |
+| `RMAPI_HWR_APPLICATIONKEY`, `RMAPI_HWR_HMAC` | any word, such as `local` | The server refuses to pass strokes on without them; `hwr` ignores both |
+
+**What to expect:** on a GPU a page takes tens of seconds, so the first pass over everything
+takes hours; on a CPU, minutes a page.  Switch off the folders you do not want read, such as
+Books, in the web page.  "Convert to text" waits while a page is being read.
+
+**Checking it:**
+
+    docker compose logs -f docs       # each document as it is read; "waiting for the model": see below
+    docker compose logs hwr           # each "Convert to text"
+
+`waiting for the model` means Ollama is down, cannot be reached, or does not have the model
+(`ollama list`).  Nothing is lost: those documents are read once it answers.  More is in
+[MAINTAINING.md](MAINTAINING.md), "When something goes wrong".
+
 ## Licence and credits
 
 rmfog is a modified version of ddvk's
@@ -28,7 +91,8 @@ its source (section 13).
 | `third_party/rmc-go` | [joagonca/rmc-go](https://github.com/joagonca/rmc-go), a Go port of Rick Lupton's [rmc](https://github.com/ricklupton/rmc) | Its README says MIT, "same as the original rmc project"; it has no licence file.  rmc's own is in [LICENSE.rmc](third_party/rmc-go/LICENSE.rmc) |
 | `vendor/`, `render/vendor/` | Go modules | Each module's own licence file |
 
-What follows is ddvk's README for rmfakecloud.
+What follows is ddvk's README for rmfakecloud, with the table's handwriting and rendering
+rows changed to what rmfog does.
 
 ---
 
@@ -60,8 +124,8 @@ See the [documentation](https://ddvk.github.io/rmfakecloud/remarkable/setup/) fo
 | File synchronization (1.0) | ✅ |  |
 | File synchronization (1.5, 2, 3, 4) | ✅ |  |
 | [Send document by email](https://ddvk.github.io/rmfakecloud/install/configuration/#email-settings) | ✅ |  |
-| [Handwriting recognition](https://ddvk.github.io/rmfakecloud/install/configuration/#handwriting-recognition) | ✅ |  |
-| Handwriting search | ❌ |  |
+| [Handwriting recognition](#handwriting) | ✅ | By your own Ollama, not MyScript |
+| [Handwriting search](#handwriting) | ✅ | In the web page |
 | [Screen sharing](https://ddvk.github.io/rmfakecloud/install/configuration/#screen-sharing) | ✅ |  |
 | [Storage integrations](https://ddvk.github.io/rmfakecloud/usage/integrations/) | ✅ |  |
 | Integration with Dropbox | 🟡 | [WIP](https://github.com/ddvk/rmfakecloud/blob/master/internal/integrations/dropbox.go) |
@@ -75,7 +139,7 @@ See the [documentation](https://ddvk.github.io/rmfakecloud/remarkable/setup/) fo
 | Messaging integration to Slack | 🟡 | Not directly, use a webhook with zapier/make/n8n |
 | Archive document to cloud | 🟡 | It works but the information is not saved |
 | [Passcode (PIN) reset](https://ddvk.github.io/rmfakecloud/usage/passcode-reset/) | ✅ | reMarkable 1 / reMarkable 2 only |
-| Document rendering in web interface | ❌ | [WIP](https://github.com/ddvk/rmfakecloud/issues/255) |
+| Document rendering in web interface | ✅ | By the document service |
 
 
 ## Breaking Changes
