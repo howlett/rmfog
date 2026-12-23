@@ -1,3 +1,37 @@
+# rmfog
+
+A reMarkable cloud at home (fog: a cloud at ground level).  It is ddvk's rmfakecloud
+v0.0.33 with changes: documents are rendered, their handwriting read and their text
+searched by a separate document service (`services/docs`, with `render/` and a hardened
+rmc-go in `third_party/`), the web page is plain HTML, CSS and JavaScript (`ui/web`, no
+npm), and `services/hwr` answers the tablet's "Convert to text".  How to build, test and
+update every part: [MAINTAINING.md](MAINTAINING.md).
+
+It needs one thing from outside: Ollama with a vision model (tested with
+`qwen3-vl:8b-instruct`), to read handwriting.  Without it, everything but reading
+handwriting still works.
+
+## Licence and credits
+
+rmfog is a modified version of ddvk's
+[rmfakecloud](https://github.com/ddvk/rmfakecloud) v0.0.33, changed from
+2026-12-10 on.  It is not ddvk's release: report problems with it here, not there.
+
+The whole is under the GNU Affero General Public License, version 3 ([LICENSE](LICENSE)), as
+rmfakecloud is.  Anyone who runs a changed copy for others over a network must offer them
+its source (section 13).
+
+| Part | From | Licence |
+|---|---|---|
+| The server | ddvk/rmfakecloud | AGPL-3.0 |
+| `render/` | giovi321's and joagonca's v6 work on rmfakecloud | AGPL-3.0 |
+| `third_party/rmc-go` | [joagonca/rmc-go](https://github.com/joagonca/rmc-go), a Go port of Rick Lupton's [rmc](https://github.com/ricklupton/rmc) | Its README says MIT, "same as the original rmc project"; it has no licence file.  rmc's own is in [LICENSE.rmc](third_party/rmc-go/LICENSE.rmc) |
+| `vendor/`, `render/vendor/` | Go modules | Each module's own licence file |
+
+What follows is ddvk's README for rmfakecloud.
+
+---
+
 # rmfakecloud
 
 This is a replacement of the cloud, in case you want to sync/backup your files and have full control of the hosting environment.

@@ -14,6 +14,7 @@ import (
 	"github.com/ddvk/rmfakecloud/internal/app/passcodestore"
 	"github.com/ddvk/rmfakecloud/internal/common"
 	"github.com/ddvk/rmfakecloud/internal/config"
+	"github.com/ddvk/rmfakecloud/internal/docs"
 	"github.com/ddvk/rmfakecloud/internal/hwr"
 	"github.com/ddvk/rmfakecloud/internal/mqtt"
 	"github.com/ddvk/rmfakecloud/internal/screenshare"
@@ -125,6 +126,9 @@ func NewApp(cfg *config.Config) App {
 	}
 
 	fsStorage := fs.NewStorage(cfg)
+	if docs.URL != "" {
+		go fsStorage.ReadForSearch()
+	}
 	usrs, err := fsStorage.GetUsers()
 
 	if err != nil {

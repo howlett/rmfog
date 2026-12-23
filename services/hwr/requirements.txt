@@ -1,0 +1,5 @@
+# hwr's one package, pinned with the hashes PyPI lists for its Linux x86-64 files for
+# Python 3.12: pip refuses any other version or any file that differs (--require-hashes)
+pillow==11.1.0 \
+    --hash=sha256:7fdadc077553621911f27ce206ffcbec7d3f8d7b50e0da39f10997e8e2bb7f6a \
+    --hash=sha256:9aa9aeddeed452b2f616ff5507459e7bab436916ccb10961c4a382cd3e03f47f

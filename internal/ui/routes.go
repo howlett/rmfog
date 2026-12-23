@@ -10,7 +10,16 @@ import (
 
 // RegisterRoutes the apps routes
 func (app *ReactAppWrapper) RegisterRoutes(router *gin.Engine) {
-	router.StaticFS(app.prefix, app)
+	// The web page's files are marked no-cache: the browser asks each time whether its
+	// copy is current (a 304 when it is, by Last-Modified).  Without it a browser kept an
+	// old script for an hour or more after an update, Ctrl+Shift+R or not.
+	files := http.StripPrefix(app.prefix, http.FileServer(app))
+	serve := func(c *gin.Context) {
+		c.Header("Cache-Control", "no-cache")
+		files.ServeHTTP(c.Writer, c.Request)
+	}
+	router.GET(app.prefix+"/*filepath", serve)
+	router.HEAD(app.prefix+"/*filepath", serve)
 
 	router.GET("/favicon.ico", func(c *gin.Context) {
 		c.FileFromFS("/favicon.ico", app.fs)
@@ -31,6 +40,7 @@ func (app *ReactAppWrapper) RegisterRoutes(router *gin.Engine) {
 			return
 		}
 
+		c.Header("Cache-Control", "no-cache")
 		c.FileFromFS(indexReplacement, app)
 	})
 
@@ -67,7 +77,11 @@ func (app *ReactAppWrapper) RegisterRoutes(router *gin.Engine) {
 
 	auth.GET("documents", app.listDocuments)
 	auth.GET("documents/:docid", app.getDocument)
+	auth.GET("search", app.searchDocuments)
+	auth.GET("indexing", app.getIndexing)
+	auth.PUT("indexing", app.setIndexing)
 	auth.POST("documents/upload", app.createDocument)
+	auth.POST("documents/link", app.addLink)
 
 	//move, rename
 	auth.DELETE("documents/:docid", app.deleteDocument)

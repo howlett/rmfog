@@ -4,5 +4,5 @@ package rmfakecloud
 
 import "embed"
 
-//go:embed dist/*
+//go:embed web/*
 var Assets embed.FS

@@ -5,9 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/ddvk/rmfakecloud/internal/common"
+	"github.com/ddvk/rmfakecloud/internal/docs"
+	"github.com/ddvk/rmfakecloud/internal/fetch"
 	"github.com/ddvk/rmfakecloud/internal/integrations"
 	"github.com/ddvk/rmfakecloud/internal/model"
 	"github.com/ddvk/rmfakecloud/internal/storage"
@@ -275,17 +279,88 @@ func (app *ReactAppWrapper) getDocument(c *gin.Context) {
 	reader, err := backend.Export(uid, docid, exportType, exportOption)
 	if err != nil {
 		log.Error(err)
-		c.AbortWithStatus(http.StatusInternalServerError)
+		c.AbortWithStatusJSON(http.StatusInternalServerError, viewmodel.NewErrorResponse(err.Error()))
 		return
 	}
 
 	defer reader.Close()
 
+	contentType := "application/octet-stream"
 	if exportType == "rmdoc" {
 		c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s.rmdoc\"", docid))
+	} else if exportType == "pdf" {
+		contentType = "application/pdf"
+		c.Header("Cache-Control", "private, no-store")
 	}
 
-	c.DataFromReader(http.StatusOK, -1, "application/octet-stream", reader, nil)
+	c.DataFromReader(http.StatusOK, -1, contentType, reader, nil)
+}
+
+// searchDocuments passes the user's search to the document service: their pages with
+// the words of q, each with its document, the document's name, the page and the words
+// around the match.
+func (app *ReactAppWrapper) searchDocuments(c *gin.Context) {
+	q := c.Query("q")
+	if docs.URL == "" || q == "" {
+		c.JSON(http.StatusOK, []interface{}{})
+		return
+	}
+	resp, err := docs.Get("/search", url.Values{"user": {userID(c)}, "q": {q}})
+	if err != nil {
+		log.Warn("search: ", err)
+		c.AbortWithStatus(http.StatusBadGateway)
+		return
+	}
+	defer resp.Body.Close()
+	c.DataFromReader(resp.StatusCode, resp.ContentLength, "application/json", resp.Body, nil)
+}
+
+// indexingStore keeps which of a user's folders the document service reads and indexes.
+type indexingStore interface {
+	IndexingSkipped(uid string) ([]string, error)
+	SetIndexingSkipped(uid string, ids []string) error
+}
+
+// getIndexing answers the ids of the user's folders that are not read or indexed ("root"
+// for all of My Files); 404 without a document service, so the web page shows no switch.
+func (app *ReactAppWrapper) getIndexing(c *gin.Context) {
+	store, ok := app.userStorer.(indexingStore)
+	if !ok || docs.URL == "" {
+		c.AbortWithStatus(http.StatusNotFound)
+		return
+	}
+	skipped, err := store.IndexingSkipped(userID(c))
+	if err != nil {
+		log.Error(err)
+		c.AbortWithStatus(http.StatusInternalServerError)
+		return
+	}
+	if skipped == nil {
+		skipped = []string{}
+	}
+	c.JSON(http.StatusOK, gin.H{"skipped": skipped})
+}
+
+// setIndexing saves the ids of the user's folders that are not read or indexed.
+func (app *ReactAppWrapper) setIndexing(c *gin.Context) {
+	store, ok := app.userStorer.(indexingStore)
+	if !ok || docs.URL == "" {
+		c.AbortWithStatus(http.StatusNotFound)
+		return
+	}
+	var req struct {
+		Skipped []string `json:"skipped"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil || len(req.Skipped) > 10000 {
+		badReq(c, "a list of folder ids, please")
+		return
+	}
+	if err := store.SetIndexingSkipped(userID(c), req.Skipped); err != nil {
+		log.Error(err)
+		c.AbortWithStatus(http.StatusInternalServerError)
+		return
+	}
+	c.Status(http.StatusNoContent)
 }
 
 func (app *ReactAppWrapper) getDocumentMetadata(c *gin.Context) {
@@ -312,7 +387,7 @@ func (app *ReactAppWrapper) updateDocument(c *gin.Context) {
 	backend := app.getBackend(c)
 	uid := userID(c)
 	log.Info(uiLogger, ui10, "updatedoc")
-	err := backend.UpdateDocument(uid, upd.DocumentID, upd.Name, upd.ParentID)
+	err := backend.UpdateDocument(uid, upd.DocumentID, upd.Name, topLevel(upd.ParentID))
 	if err != nil {
 		badReq(c, err.Error())
 		return
@@ -332,6 +407,15 @@ func (app *ReactAppWrapper) deleteDocument(c *gin.Context) {
 	c.Status(http.StatusOK)
 }
 
+// topLevel turns the web page's name for My Files, "root", into the empty parent the
+// tablet knows; a folder stored under "root" has a parent the tablet cannot find.
+func topLevel(parent string) string {
+	if parent == "root" {
+		return ""
+	}
+	return parent
+}
+
 func (app *ReactAppWrapper) createFolder(c *gin.Context) {
 	upd := viewmodel.NewFolder{}
 	if err := c.ShouldBindJSON(&upd); err != nil {
@@ -343,7 +427,7 @@ func (app *ReactAppWrapper) createFolder(c *gin.Context) {
 
 	backend := app.getBackend(c)
 
-	doc, err := backend.CreateFolder(uid, upd.Name, upd.ParentID)
+	doc, err := backend.CreateFolder(uid, upd.Name, topLevel(upd.ParentID))
 	if err != nil {
 		log.Error(err)
 		c.AbortWithStatus(http.StatusInternalServerError)
@@ -401,6 +485,52 @@ func (app *ReactAppWrapper) createDocument(c *gin.Context) {
 	}
 	backend.Sync(uid)
 	c.JSON(http.StatusOK, docs)
+}
+
+// addLink adds the document at an address: the fetch service fetches it (a PDF or an
+// EPUB as it is, any other page printed to PDF), and it is stored as an upload is.
+func (app *ReactAppWrapper) addLink(c *gin.Context) {
+	uid := userID(c)
+	var req struct {
+		URL    string `json:"url"`
+		Parent string `json:"parent"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil || strings.TrimSpace(req.URL) == "" {
+		badReq(c, "an address, please")
+		return
+	}
+	link := strings.TrimSpace(req.URL)
+	// as typed into a browser: without a scheme, https
+	if !strings.Contains(link, "://") {
+		link = "https://" + link
+	}
+
+	filename, body, err := fetch.Get(link)
+	if err != nil {
+		var refused *fetch.Refused
+		switch {
+		case errors.As(err, &refused):
+			c.AbortWithStatusJSON(http.StatusUnprocessableEntity, gin.H{"error": refused.Why})
+		case err == fetch.ErrNotSet:
+			c.AbortWithStatusJSON(http.StatusNotImplemented, gin.H{"error": "This server has no fetch service (RM_FETCH_URL)."})
+		default:
+			log.Error(uiLogger, "the fetch service: ", err)
+			c.AbortWithStatusJSON(http.StatusBadGateway, gin.H{"error": "The fetch service did not answer."})
+		}
+		return
+	}
+	defer body.Close()
+
+	log.Info(uiLogger, fmt.Sprintf("Adding %q from %s for %s", filename, link, uid))
+	backend := app.getBackend(c)
+	doc, err := backend.CreateDocument(uid, filename, topLevel(req.Parent), body)
+	if err != nil {
+		log.Error(err)
+		c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	backend.Sync(uid)
+	c.JSON(http.StatusOK, doc)
 }
 
 func (app *ReactAppWrapper) getAppUsers(c *gin.Context) {

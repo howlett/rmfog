@@ -24,3 +24,7 @@ assets_vfsdata.go
 
 # mkdoc build
 site/
+
+# Python caches, written when a service or a test runs
+__pycache__/
+*.pyc

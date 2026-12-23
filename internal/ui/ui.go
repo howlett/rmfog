@@ -81,7 +81,7 @@ type ReactAppWrapper struct {
 
 // hack for serving index.html on /
 const indexReplacement = "/default"
-const jsBuildFolder = "dist"
+const jsBuildFolder = "web"
 
 // New Create a React app
 func New(cfg *config.Config,
