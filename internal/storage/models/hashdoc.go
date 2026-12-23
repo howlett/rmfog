@@ -60,29 +60,76 @@ func (d *HashDoc) Rehash() error {
 	return nil
 }
 
-func (d *HashDoc) MetadataReader() (hash string, reader io.Reader, err error) {
-	jsn, err := json.Marshal(d.MetadataFile)
-	if err != nil {
-		return
-	}
-	sha := sha256.New()
-	sha.Write(jsn)
-	hash = hex.EncodeToString(sha.Sum(nil))
-	log.Info("new hash: ", hash)
-	reader = bytes.NewReader(jsn)
-	found := false
+// MetadataReader is the stored metadata with this document's name, folder and version put
+// in.  The stored file is edited, not written anew from MetadataFile: the tablet keeps
+// fields there that MetadataFile does not have.
+func (d *HashDoc) MetadataReader(r RemoteStorage) (hash string, reader io.Reader, err error) {
+	var entry *HashEntry
 	for _, f := range d.Files {
 		if f.IsMetadata() {
-			f.Hash = hash
-			found = true
+			entry = f
 			break
 		}
 	}
-	if !found {
-		err = errors.New("metadata not found")
+	if entry == nil {
+		return "", nil, errors.New("metadata not found")
 	}
+	stored, err := r.GetReader(entry.Hash)
+	if err != nil {
+		return "", nil, err
+	}
+	defer stored.Close()
+	fields := map[string]json.RawMessage{}
+	if err = json.NewDecoder(stored).Decode(&fields); err != nil {
+		return "", nil, fmt.Errorf("stored metadata of %s: %w", d.EntryName, err)
+	}
+	if fields == nil {
+		return "", nil, fmt.Errorf("stored metadata of %s is empty", d.EntryName)
+	}
+	for name, value := range map[string]any{
+		"visibleName": d.DocumentName,
+		"parent":      d.Parent,
+		"version":     d.Version,
+	} {
+		if fields[name], err = json.Marshal(value); err != nil {
+			return "", nil, err
+		}
+	}
+	jsn, err := json.Marshal(fields)
+	if err != nil {
+		return "", nil, err
+	}
+	sha := sha256.Sum256(jsn)
+	hash = hex.EncodeToString(sha[:])
+	log.Info("new hash: ", hash)
+	entry.Hash = hash
+	d.Size += int64(len(jsn)) - entry.Size
+	entry.Size = int64(len(jsn))
+	return hash, bytes.NewReader(jsn), nil
+}
 
-	return
+// RefreshSizes takes the files' sizes from the stored index: Mirror updates only the
+// hashes, so the cached sizes are old once the tablet has changed the document.
+func (d *HashDoc) RefreshSizes(r RemoteStorage) error {
+	index, err := r.GetReader(d.Hash)
+	if err != nil {
+		return err
+	}
+	defer index.Close()
+	entries, err := parseIndex(index)
+	if err != nil {
+		return err
+	}
+	sizes := make(map[string]int64, len(entries))
+	for _, e := range entries {
+		sizes[e.EntryName] = e.Size
+	}
+	for _, f := range d.Files {
+		if size, ok := sizes[f.EntryName]; ok {
+			f.Size = size
+		}
+	}
+	return nil
 }
 
 // AddFile adds an entry

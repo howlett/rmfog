@@ -132,7 +132,7 @@ func (fs *FileSystemStorage) Export(uid, docid string) (io.ReadCloser, error) {
 func (fs *FileSystemStorage) UpdateBlobDocument(uid, docID, name, parent string) (err error) {
 	tree, err := fs.GetCachedTree(uid)
 	if err != nil {
-		return nil
+		return err
 	}
 
 	log.Info("updateBlobDocument: ", docID, "new name:", name)
@@ -145,11 +145,14 @@ func (fs *FileSystemStorage) UpdateBlobDocument(uid, docID, name, parent string)
 		}
 		log.Info("updateBlobDocument: ", hashDoc.DocumentName)
 
+		if err := hashDoc.RefreshSizes(blobStorage); err != nil {
+			return err
+		}
 		hashDoc.DocumentName = name
 		hashDoc.Parent = parent
 		hashDoc.Version++
 
-		metadataHash, metadataReader, err := hashDoc.MetadataReader()
+		metadataHash, metadataReader, err := hashDoc.MetadataReader(blobStorage)
 		if err != nil {
 			return err
 		}
@@ -159,13 +162,6 @@ func (fs *FileSystemStorage) UpdateBlobDocument(uid, docID, name, parent string)
 			return err
 		}
 
-		//update the metadata hash
-		for _, hashEntry := range hashDoc.Files {
-			if hashEntry.IsMetadata() {
-				hashEntry.Hash = metadataHash
-				break
-			}
-		}
 		hashDoc.Rehash()
 		hashDocReader, err := hashDoc.IndexReader()
 		if err != nil {

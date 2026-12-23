@@ -30,7 +30,6 @@ Here is a list of tasks that still need to be accomplished:
     * specify folder on upload
     * add/remove users
     * move files around
-    * rename files
     * realtime notifications
     * document preview
     * archive / restore documents

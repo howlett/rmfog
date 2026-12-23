@@ -75,6 +75,15 @@ the fetch service (`internal/fetch`, `addLink` in `internal/ui/handlers.go`); dd
   (17.97 x 23.96 cm: 1620 x 2160 at 229 to the inch, 1 cm margins), so sites lay out as on a
   narrow screen and the text is at a reading size without zooming.  About 3 s a page.
 
+- "Rename…" is in the open document's menu.  The server writes the document's metadata and
+  index again and tells the tablet to sync.  The sizes in the index come from the one
+  stored before, not from the cached tree (`RefreshSizes`), whose sizes are old once the
+  tablet has changed the document.  The request sets the folder with the name, so the page
+  fetches the list again before it sends it.  Only the name, folder and version change in
+  the stored metadata (`MetadataReader`): the tablet's other fields stay, the ones the
+  server does not know (`MetadataFile`) included.  Not yet tried against a real tablet
+  (2026-12-23).
+
 Settings: the server takes `RM_DOCS_URL` (the document service), `RM_FETCH_URL` (the fetch
 service) and `RMAPI_HWR_HOST` (hwr), besides ddvk's own.  The fetch service takes `PORT`,
 `FIREFOX`, `PAGE_WIDTH`, `PAGE_HEIGHT`, `PAGE_MARGIN` (cm), `LOAD_SECONDS`, `RUN_SECONDS`,

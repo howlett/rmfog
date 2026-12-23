@@ -436,7 +436,9 @@ function renderItems(box) {
       state.folder === 'trash' ? 'The trash is empty.' : 'Nothing here yet. Drop files here to upload them.'));
     return;
   }
-  show(box, nodes.map((node) => itemRow(node)));
+  // Recent mixes the folders: say which one each document is in
+  const recent = state.folder === RECENT;
+  show(box, nodes.map((node) => itemRow(node, recent ? { where: pathText(node.id) + ' · ' + metaOf(node) } : {})));
 }
 
 function folderItems() {
@@ -462,7 +464,7 @@ function itemRow(node, { snippet, page, where } = {}) {
       el('div', { class: 'title' },
         el('span', { class: 'name' }, node.name),
         el('span', { class: 'when' }, page ? 'page ' + page : when(node.lastModified))),
-      el('div', { class: 'meta' }, where || metaOf(node)),
+      el('div', { class: 'meta', title: where }, where || metaOf(node)),
       snippet && el('div', { class: 'snippet' }, marked(snippet))));
 }
 
@@ -595,7 +597,7 @@ function renderReader() {
   const shown = state.shown;
   if (shown.doc === node.id && f.reader.contains(shown.title)) {
     // the same document: keep it open, turn to the page asked for
-    shown.title.textContent = node.name;
+    shown.title.textContent = shown.title.title = node.name;
     if (shown.frame && state.page && state.page !== shown.page) {
       shown.frame.src = shown.url + '#page=' + state.page;
       shown.page = state.page;
@@ -618,9 +620,10 @@ function renderReader() {
     el('div', { class: 'reader-head' },
       el('a', { href: hrefOf(state.folder), class: 'btn quiet only-narrow', 'aria-label': 'Back' }, '‹'),
       el('div', { class: 'titles' }, title, el('div', { class: 'path' }, pathLinks(node.id))),
-      el('button', { class: 'btn', type: 'button', onclick: () => download(node, 'pdf') }, 'Download PDF'),
+      el('button', { class: 'btn', type: 'button', onclick: () => download(node.id, 'pdf') }, 'Download PDF'),
       menu([
-        { label: 'Download .rmdoc', action: () => download(node, 'rmdoc') },
+        { label: 'Rename…', action: () => rename(node.id) },
+        { label: 'Download .rmdoc', action: () => download(node.id, 'rmdoc') },
         { label: 'Delete', danger: true, action: () => remove([node.id]) },
       ])),
     body,
@@ -672,13 +675,41 @@ function pathLinks(id) {
 
 // --- changes ---------------------------------------------------------------------------
 
-async function download(node, type) {
+// By id, not the node: the list may have been fetched again since the menu was drawn,
+// with another name.
+async function download(id, type) {
+  const node = state.byId.get(id);
+  if (!node) {
+    return;
+  }
   try {
     const blob = await getBlob('/documents/' + encodeURIComponent(node.id) + (type === 'rmdoc' ? '?type=rmdoc' : ''));
     saveBlob(blob, node.name + '.' + type);
   } catch (e) {
     notice('Download failed: ' + errorText(e), 'error');
   }
+}
+
+async function rename(id) {
+  const old = (state.byId.get(id) || { name: '' }).name;
+  const name = (prompt('New name', old) || '').trim();
+  if (!name || name === old) {
+    return;
+  }
+  // the server sets the folder with the name: fetch the list, in case the tablet moved it
+  await refresh();
+  if (!state.byId.has(id)) {
+    notice('Could not rename it: it is no longer there', 'error');
+    return;
+  }
+  const parent = state.parentOf.get(id);
+  try {
+    await request('PUT', '/documents', { json: { documentId: id, name, parentId: parent === 'root' ? '' : parent } });
+  } catch (e) {
+    notice('Could not rename it: ' + errorText(e), 'error');
+    return;
+  }
+  await refresh();
 }
 
 async function remove(ids) {

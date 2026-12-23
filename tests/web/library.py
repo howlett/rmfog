@@ -1,5 +1,6 @@
 """Documents: the list, a folder, the reader (the PDF through the document service), search
-over names and over the indexed text, a new folder and its delete, Recent, the phone layout.
+over names and over the indexed text, a new folder and its delete, Recent with the folders,
+a rename, the phone layout.
 With DOCS_URL unset, the reader and the text search are skipped."""
 import http.cookiejar
 import json
@@ -140,6 +141,26 @@ ok &= check('folder deleted', 'Lib New' not in names())
 go(b, '/recent')
 b.wait_for("document.querySelector('.list-title h2').textContent === 'Recent'")
 ok &= check('Recent lists both documents', {'Lib Meeting', 'Lib Shopping'} <= set(names()), names())
+
+where = lambda name: b.js("[...document.querySelectorAll('.list .item')].find((e) => e.querySelector('.name').textContent === %s)?.querySelector('.meta').textContent" % json.dumps(name))
+ok &= check('Recent shows the folder', where('Lib Meeting').startswith('My Files / Lib Work · ')
+            and where('Lib Shopping').startswith('My Files · '), (where('Lib Meeting'), where('Lib Shopping')))
+b.shot(SHOTS + 'library-recent.png')
+
+# rename, from the reader's menu: the document stays in its folder
+RENAME = ("(() => { window.prompt = (q, old) => { window.offered = old; return %s; };"
+          " [...document.querySelectorAll('.reader .menu-items button')].find((x) => x.textContent.startsWith('Rename')).click(); return true; })()")
+go(b, '/documents/' + meeting)
+b.wait_for("document.querySelector('.reader h1')?.textContent === 'Lib Meeting'")
+b.js(RENAME % 'null')
+b.js(RENAME % json.dumps('  Lib Réunion & "car"  '))
+b.wait_for("document.querySelector('.reader h1')?.textContent === 'Lib Réunion & \"car\"'")
+ok &= check('rename offers the old name', b.js('window.offered') == 'Lib Meeting', b.js('window.offered'))
+ok &= check('renamed in Recent, in the same folder', (where('Lib Réunion & "car"') or '').startswith('My Files / Lib Work · ')
+            and 'Lib Meeting' not in names(), names())
+b.js(RENAME % json.dumps('Lib Meeting'))
+b.wait_for("document.querySelector('.reader h1')?.textContent === 'Lib Meeting'")
+ok &= check('a second rename offers the new name', b.js('window.offered') == 'Lib Réunion & "car"', b.js('window.offered'))
 
 b.size(400, 800)
 b.go(BASE + '/documents')

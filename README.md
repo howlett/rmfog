@@ -88,7 +88,7 @@ neither Node, npm nor pnpm is used anywhere.
 | Middle | The open folder's documents, under a search box: names as you type and, from three letters on, the text of every document read, handwriting included |
 | Right | The document, in the browser's own PDF viewer; a search match opens at its page |
 
-It also does uploads, "+ Link", new folders, deletes, downloads (PDF and `.rmdoc`), pairing
+It also does uploads, "+ Link", new folders, renames, deletes, downloads (PDF and `.rmdoc`), pairing
 codes, passwords, users and templates for the admin, integrations and screen share.  It is
 light or dark with the system, and shows one pane at a time on a phone.
 
